@@ -114,7 +114,9 @@ const sourceStates = {
   "*": ["ok", "selected"],
   "+": ["ok", "combined"],
   "-": ["", "not combined"],
-  "?": ["bad", "unreachable"],
+  // chrony marks "?" any source it can't use yet; it's unreachable only if
+  // none of its last eight polls were answered (render, below).
+  "?": ["warn", "unusable"],
   x: ["bad", "falseticker"],
   "~": ["warn", "too variable"],
 };
@@ -150,7 +152,7 @@ function render(s) {
   $("leap").textContent = t.leap;
 
   const rows = s.sources.map((src) => {
-    const [scls, stext] = sourceStates[src.state] || ["", src.state];
+    const [scls, stext] = src.state === "?" && src.reach === 0 ? ["bad", "unreachable"] : sourceStates[src.state] || ["", src.state];
     const name = el("td", {}, src.name);
     if (src.nts) name.append(" ", el("span", { class: "tag nts", title: `NTS, ${src.cookies} cookies` }, "NTS"));
     if (src.name !== src.address) name.append(el("span", { class: "addr" }, src.address));

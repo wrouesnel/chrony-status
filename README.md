@@ -26,7 +26,7 @@ podman run -d --name time \
     -p 123:123/udp -p 4460:4460 -p 80:80 -p 443:443 \
     -v /etc/lego/certificates:/certs:ro \
     -e TLS_CERT=/certs/example.com.crt -e TLS_KEY=/certs/example.com.key \
-    chrony-status
+    ghcr.io/wrouesnel/chrony-status:latest
 ```
 
 - **chronyd** runs with `-x`: it serves time without setting the host's clock,
@@ -59,6 +59,16 @@ command socket: run it as root or chrony's user.
 - `GET /api/time`: `{"time": <Unix seconds>, "known": <bool>}`, chrony's
   current time, answered immediately. `known` is false until chronyd first
   answers.
+
+## Images
+
+GitHub Actions builds the image and publishes it to
+`ghcr.io/wrouesnel/chrony-status`:
+
+- `:main` and `:sha-<commit>` for each push to main;
+- `:X.Y.Z`, `:X.Y` and `:latest` for each `vX.Y.Z` tag.
+
+Pull requests are built but not published.
 
 ## Building
 

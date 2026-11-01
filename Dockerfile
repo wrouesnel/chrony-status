@@ -1,0 +1,15 @@
+FROM docker.io/library/golang:1.26 AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o /chrony-status . \
+    && CGO_ENABLED=0 go test ./...
+
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends chrony \
+    && rm -rf /var/lib/apt/lists/*
+COPY chrony.conf /etc/chrony/chrony.conf
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY --from=build /chrony-status /usr/local/bin/chrony-status
+EXPOSE 123/udp 80 443
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Time</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+  <header class="page">
+    <div>
+      <h1 id="host">Time</h1>
+      <p class="muted">Network time from chrony.</p>
+    </div>
+    <span id="state" class="pill"><span class="dot"></span><span id="state-text">Connecting…</span></span>
+  </header>
+
+  <section class="clock card" aria-live="off">
+    <div class="time"><span id="time">--:--:--</span><span id="tenths" class="tenths">.-</span></div>
+    <p id="date" class="date">&nbsp;</p>
+    <p class="sub"><span id="utc" class="mono">&nbsp;</span></p>
+    <p id="device" class="device muted">Measuring your device's clock…</p>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>Tracking</h2><span id="tracking-note" class="muted small"></span></div>
+    <div class="stats">
+      <div class="stat"><span class="label">Reference</span><span id="ref" class="value">–</span><span id="ref-sub" class="note"></span></div>
+      <div class="stat"><span class="label">System clock</span><span id="correction" class="value">–</span><span class="note">against chrony's time</span></div>
+      <div class="stat"><span class="label">Last offset</span><span id="last-offset" class="value">–</span><span id="rms" class="note"></span></div>
+      <div class="stat"><span class="label">Root delay</span><span id="root-delay" class="value">–</span><span class="note">round trip to the stratum 1</span></div>
+      <div class="stat"><span class="label">Root dispersion</span><span id="root-dispersion" class="value">–</span><span class="note">accumulated error</span></div>
+      <div class="stat"><span class="label">Frequency</span><span id="frequency" class="value">–</span><span id="skew" class="note"></span></div>
+      <div class="stat"><span class="label">Last update</span><span id="ref-time" class="value">–</span><span id="interval" class="note"></span></div>
+      <div class="stat"><span class="label">Leap status</span><span id="leap" class="value">–</span></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>Sources</h2><span id="sources-note" class="muted small"></span></div>
+    <div class="card table-wrap">
+      <table>
+        <thead><tr><th>Source</th><th>State</th><th class="num">Stratum</th><th class="num">Poll</th><th>Reach</th><th class="num">Last</th><th class="num">Offset</th></tr></thead>
+        <tbody id="sources"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>Serving</h2><span id="serving-note" class="muted small"></span></div>
+    <div class="stats compact">
+      <div class="stat"><span class="label">NTS sessions</span><span id="nts-ke" class="value">–</span><span id="nts-ke-note" class="note"></span></div>
+      <div class="stat"><span class="label">Authenticated</span><span id="nts-auth" class="value">–</span><span id="nts-share" class="note"></span></div>
+      <div class="stat"><span class="label">NTS upstream</span><span id="nts-upstream" class="value">–</span><span id="nts-upstream-note" class="note"></span></div>
+    </div>
+    <div class="card table-wrap">
+      <table>
+        <thead><tr><th>Client</th><th class="num">Requests</th><th class="num">Dropped</th><th class="num">Last request</th></tr></thead>
+        <tbody id="clients"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="muted small"><span id="version"></span></footer>
+</div>
+</body>
+</html>

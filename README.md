@@ -39,11 +39,12 @@ podman run -d --name time \
   are taken at start, so restart the container when the certificate is
   renewed. Without them, the page is plain HTTP on 80 and NTS is off.
 - **Config:** the image's `/etc/chrony/chrony.conf` uses NTS sources
-  (Cloudflare and Netnod) by preference, falls back to the Debian pool while
-  none can be reached, serves private networks, and keeps serving the local
-  clock at stratum 10 if every upstream is lost. Mount your own over it, but
-  keep its `confdir /run/chrony-status` line: that's how the entrypoint turns
-  NTS on.
+  (Cloudflare, Netnod, PTB and time.nl) and the Debian pool beside them.
+  chrony uses the pool only while it agrees with an NTS source it can reach
+  (its default `authselectmode mix`). It serves private networks, and with no
+  NTS source reachable it keeps serving the local clock at stratum 10. Mount
+  your own over it, but keep its `confdir /run/chrony-status` line: that's
+  how the entrypoint turns NTS on.
 - If either chronyd or the status page exits, the container exits, so a
   restart policy brings both back.
 

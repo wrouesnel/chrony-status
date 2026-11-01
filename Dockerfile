@@ -5,8 +5,9 @@ RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o /chrony
     && CGO_ENABLED=0 go test ./...
 
 FROM docker.io/library/debian:trixie-slim
+# ca-certificates: NTS verifies upstream servers' certificates.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends chrony \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends chrony ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY chrony.conf /etc/chrony/chrony.conf
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

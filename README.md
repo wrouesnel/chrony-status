@@ -6,6 +6,8 @@ chrony's state.
 
 The page shows:
 
+- **Where to point clients:** the server's own IP addresses, read from its
+  network interfaces (loopback and link-local ones left out).
 - **The time, as chrony has it.** The clock is anchored to the server, not the
   viewer's device: the page samples `/api/time` and allows for the network
   delay. It also says how far the viewer's own clock is off.
@@ -45,6 +47,11 @@ podman run -d --name time \
   NTS source reachable it keeps serving the local clock at stratum 10. Mount
   your own over it, but keep its `confdir /run/chrony-status` line: that's
   how the entrypoint turns NTS on.
+- **Addresses:** the page lists the container's interface addresses, which
+  are the right ones when it has its own address on the LAN (a macvlan or
+  ipvlan network, or `--network host`). Behind published ports, as above,
+  those are podman's internal addresses, so set `ADDRESSES` to the host's
+  instead, comma-separated: `-e ADDRESSES=192.168.1.10,2001:db8::10`.
 - If either chronyd or the status page exits, the container exits, so a
   restart policy brings both back.
 
@@ -55,7 +62,7 @@ command socket: run it as root or chrony's user.
 ## API
 
 - `GET /api/status`: everything the page shows, as JSON, refreshed every five
-  seconds.
+  seconds. `addresses` lists the server's addresses.
 - `GET /api/time`: `{"time": <Unix seconds>, "known": <bool>}`, chrony's
   current time, answered immediately. `known` is false until chronyd first
   answers.

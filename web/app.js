@@ -194,6 +194,12 @@ function render(s) {
   $("nts-upstream").textContent = `${upstream.filter((x) => x.cookies > 0).length} of ${upstream.length}`;
   $("nts-upstream-note").textContent = upstream.length ? "NTS sources with cookies" : "no NTS sources configured";
 
+  const addrs = s.addresses || [];
+  $("addresses").replaceChildren(...(addrs.length ? [", at "] : []), ...addrs.flatMap((a, i) => [
+    ...(i ? [i === addrs.length - 1 ? " and " : ", "] : []),
+    el("span", { class: "mono addr-ip" }, a),
+  ]));
+
   $("version").textContent = s.version;
 }
 

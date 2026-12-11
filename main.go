@@ -32,10 +32,11 @@ func main() {
 	keyFile := flag.String("key", os.Getenv("TLS_KEY"), "TLS key (PEM) ($TLS_KEY)")
 	chronyc := flag.String("chronyc", "chronyc", "chronyc to query chronyd with")
 	interval := flag.Duration("interval", 5*time.Second, "how often to query chronyd")
+	addresses := flag.String("addresses", os.Getenv("ADDRESSES"), "comma-separated addresses to show for this server, instead of its interfaces' ($ADDRESSES)")
 	flag.Parse()
 
 	chrony := &Chrony{Chronyc: *chronyc, Version: version()}
-	st := &statusCache{chrony: chrony}
+	st := &statusCache{chrony: chrony, addresses: splitList(*addresses)}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -153,9 +154,11 @@ func redirect(w http.ResponseWriter, r *http.Request) {
 // chronyc.
 type statusCache struct {
 	chrony *Chrony
-	mu     sync.Mutex
-	status *Status
-	err    error
+	// addresses, when set, replace the interfaces' addresses.
+	addresses []string
+	mu        sync.Mutex
+	status    *Status
+	err       error
 }
 
 func (c *statusCache) run(ctx context.Context, interval time.Duration) {
@@ -165,6 +168,12 @@ func (c *statusCache) run(ctx context.Context, interval time.Duration) {
 		s, err := c.chrony.Status(ctx)
 		if err != nil && ctx.Err() == nil {
 			log.Print(err)
+		}
+		if err == nil {
+			s.Addresses = c.addresses
+			if s.Addresses == nil {
+				s.Addresses = localAddresses()
+			}
 		}
 		c.mu.Lock()
 		if err == nil {
@@ -199,6 +208,54 @@ func (c *statusCache) correction() (float64, bool) {
 		return 0, false
 	}
 	return c.status.Tracking.Correction, true
+}
+
+// localAddresses lists the addresses of this host's (or container's)
+// interfaces that other machines could reach it at, read each time since
+// they can change.
+func localAddresses() []string {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		log.Printf("listing interface addresses: %v", err)
+		return []string{}
+	}
+	return reachable(addrs)
+}
+
+// reachable keeps the addresses other machines could use: no loopback,
+// link-local, multicast or unspecified ones. IPv4 comes first.
+func reachable(addrs []net.Addr) []string {
+	var v4, v6 []string
+	for _, a := range addrs {
+		var ip net.IP
+		switch a := a.(type) {
+		case *net.IPNet:
+			ip = a.IP
+		case *net.IPAddr:
+			ip = a.IP
+		default:
+			continue
+		}
+		if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
+			continue
+		}
+		if ip4 := ip.To4(); ip4 != nil {
+			v4 = append(v4, ip4.String())
+		} else {
+			v6 = append(v6, ip.String())
+		}
+	}
+	return append(append([]string{}, v4...), v6...)
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, f := range strings.Split(s, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // certLoader serves a certificate from files, reloading them when either

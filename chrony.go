@@ -15,14 +15,17 @@ import (
 type Status struct {
 	// Time is chrony's idea of the time when the status was taken, in Unix
 	// seconds: the system clock corrected by chrony's offset from it.
-	Time     float64   `json:"time"`
-	State    string    `json:"state"`
-	Version  string    `json:"version"`
-	Tracking Tracking  `json:"tracking"`
-	Sources  []Source  `json:"sources"`
-	Server   Server    `json:"server"`
-	Clients  []Client  `json:"clients"`
-	Taken    time.Time `json:"-"`
+	Time     float64  `json:"time"`
+	State    string   `json:"state"`
+	Version  string   `json:"version"`
+	Tracking Tracking `json:"tracking"`
+	Sources  []Source `json:"sources"`
+	Server   Server   `json:"server"`
+	Clients  []Client `json:"clients"`
+	// Addresses are where this server answers NTP, for clients to be
+	// pointed at.
+	Addresses []string  `json:"addresses"`
+	Taken     time.Time `json:"-"`
 }
 
 // Tracking is chronyc tracking. Offsets are in seconds, frequencies in ppm.

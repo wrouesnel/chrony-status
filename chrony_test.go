@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/csv"
+	"net"
 	"strings"
 	"testing"
 )
@@ -86,5 +87,24 @@ func TestParseServer(t *testing.T) {
 	rows := records(t, "6,1,119,0,0,3,0,2,0,0,0,0,6,6,0,0,0\n")
 	if s := parseServer(rows[0]); s.NTPReceived != 6 || s.NTPDropped != 1 || s.NTSKEAccepted != 3 || s.Authenticated != 2 {
 		t.Errorf("parsed %+v", s)
+	}
+}
+
+func TestReachable(t *testing.T) {
+	var addrs []net.Addr
+	for _, c := range []string{"127.0.0.1/8", "::1/128", "fe80::1/64", "169.254.3.4/16", "2001:db8::5/64", "192.168.16.2/24", "10.88.0.4/16"} {
+		ip, n, err := net.ParseCIDR(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n.IP = ip
+		addrs = append(addrs, n)
+	}
+	got := strings.Join(reachable(addrs), " ")
+	if want := "192.168.16.2 10.88.0.4 2001:db8::5"; got != want {
+		t.Errorf("reachable = %q, want %q", got, want)
+	}
+	if got := splitList(" 192.168.16.2, ,fd00::5 "); strings.Join(got, " ") != "192.168.16.2 fd00::5" {
+		t.Errorf("splitList = %q", got)
 	}
 }

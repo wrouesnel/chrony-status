@@ -32,9 +32,11 @@ func main() {
 	keyFile := flag.String("key", os.Getenv("TLS_KEY"), "TLS key (PEM) ($TLS_KEY)")
 	chronyc := flag.String("chronyc", "chronyc", "chronyc to query chronyd with")
 	interval := flag.Duration("interval", 5*time.Second, "how often to query chronyd")
+	journalUnit := flag.String("journal-unit", "", "chronyd's systemd unit, to read its log from the journal for why sources fail (as chrony.service)")
+	logFile := flag.String("chronyd-log", "", "the file chronyd logs to (chronyd -l), to read for why sources fail")
 	flag.Parse()
 
-	chrony := &Chrony{Chronyc: *chronyc, Version: version()}
+	chrony := &Chrony{Chronyc: *chronyc, Version: version(), Log: chronydLog{JournalUnit: *journalUnit, File: *logFile}}
 	st := &statusCache{chrony: chrony}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

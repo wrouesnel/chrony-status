@@ -15,14 +15,20 @@ import (
 type Status struct {
 	// Time is chrony's idea of the time when the status was taken, in Unix
 	// seconds: the system clock corrected by chrony's offset from it.
-	Time     float64   `json:"time"`
-	State    string    `json:"state"`
-	Version  string    `json:"version"`
-	Tracking Tracking  `json:"tracking"`
-	Sources  []Source  `json:"sources"`
-	Server   Server    `json:"server"`
-	Clients  []Client  `json:"clients"`
-	Taken    time.Time `json:"-"`
+	Time     float64  `json:"time"`
+	State    string   `json:"state"`
+	Version  string   `json:"version"`
+	Tracking Tracking `json:"tracking"`
+	Sources  []Source `json:"sources"`
+	Server   Server   `json:"server"`
+	Clients  []Client `json:"clients"`
+	// CantSynchronise is why chronyd last said it can't synchronise, while
+	// it has no source selected, from its log.
+	CantSynchronise string `json:"cantSynchronise,omitempty"`
+	// Unresolved counts sources chronyd has no address for yet (DNS): they
+	// aren't in Sources.
+	Unresolved int       `json:"unresolved"`
+	Taken      time.Time `json:"-"`
 }
 
 // Tracking is chronyc tracking. Offsets are in seconds, frequencies in ppm.
@@ -61,10 +67,17 @@ type Source struct {
 	Error          float64 `json:"error"`
 	Samples        int     `json:"samples"`
 	StdDev         float64 `json:"stdDev"`
-	// NTS is whether the source is authenticated with NTS, and Cookies how
-	// many NTS cookies chrony holds for it.
-	NTS     bool `json:"nts"`
-	Cookies int  `json:"cookies"`
+	// NTS is whether the source is authenticated with NTS, Cookies how
+	// many NTS cookies chrony holds for it, KeyLength its keys' length (0
+	// until a key exchange succeeds), and NAKs the server's refusals.
+	NTS       bool `json:"nts"`
+	Cookies   int  `json:"cookies"`
+	KeyLength int  `json:"keyLength"`
+	NAKs      int  `json:"naks"`
+	// Health (ok, warn or bad) and Why are how chronyd takes the source,
+	// and if it doesn't, why not.
+	Health string `json:"health"`
+	Why    string `json:"why"`
 }
 
 // Server is chronyc serverstats.
@@ -93,6 +106,8 @@ const localRefID = "7F7F0101"
 type Chrony struct {
 	Chronyc string
 	Version string
+	// Log is chronyd's log, for why sources fail.
+	Log chronydLog
 }
 
 func (c *Chrony) run(ctx context.Context, args ...string) ([][]string, error) {
@@ -108,6 +123,15 @@ func (c *Chrony) run(ctx context.Context, args ...string) ([][]string, error) {
 	r := csv.NewReader(bytes.NewReader(out))
 	r.FieldsPerRecord = -1
 	return r.ReadAll()
+}
+
+// runText runs chronyc for its human-readable output, for what -c doesn't
+// label (ntpdata).
+func (c *Chrony) runText(ctx context.Context, args ...string) string {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, c.Chronyc, args...).Output()
+	return string(out)
 }
 
 // Status queries chronyd.
@@ -158,7 +182,48 @@ func (c *Chrony) Status(ctx context.Context) (*Status, error) {
 		return nil, err
 	}
 	s.Clients = parseClients(rows)
+
+	// What follows only explains: chronyd too old for selectdata, or a log
+	// not there, explains less.
+	if rows, err = c.run(ctx, "activity"); err == nil && len(rows) > 0 {
+		s.Unresolved = int((&fields{rec: rows[0]}).int(4))
+	}
+	sel, _ := c.run(ctx, "-N", "selectdata")
+	c.diagnose(ctx, s, sel)
 	return s, nil
+}
+
+// diagnose fills in each source's Health and Why, and CantSynchronise.
+func (c *Chrony) diagnose(ctx context.Context, s *Status, sel [][]string) {
+	var log *string
+	f := facts{
+		Selection:    map[string]string{},
+		OwnClock:     s.State == "local",
+		LocalStratum: s.Tracking.Stratum,
+		RefIDs: func(addr string) (string, string) {
+			return ntpdataRefIDs(c.runText(ctx, "-n", "ntpdata", addr))
+		},
+		Log: func() string {
+			if log == nil {
+				l := c.Log.read(ctx)
+				log = &l
+			}
+			return *log
+		},
+	}
+	for _, rec := range sel {
+		if len(rec) > 1 {
+			f.Selection[normName(rec[1])] = rec[0]
+		}
+	}
+	selected := false
+	for i := range s.Sources {
+		s.Sources[i].Health, s.Sources[i].Why = diagnose(s.Sources[i], f)
+		selected = selected || s.Sources[i].State == "*"
+	}
+	if !selected && s.State != "local" {
+		s.CantSynchronise = cantSynchronise(f.log())
+	}
 }
 
 func state(t Tracking) string {
@@ -259,13 +324,13 @@ func parseSources(rows, names, stats, auth [][]string) ([]Source, error) {
 		byAddr[f.str(0)] = st
 	}
 	type authn struct {
-		nts     bool
-		cookies int
+		nts                      bool
+		keyLength, naks, cookies int
 	}
 	authByAddr := map[string]authn{}
 	for _, rec := range auth {
 		f := &fields{rec: rec}
-		a := authn{nts: f.str(1) == "NTS", cookies: int(f.int(8))}
+		a := authn{nts: f.str(1) == "NTS", keyLength: int(f.int(4)), naks: int(f.int(7)), cookies: int(f.int(8))}
 		if f.err != nil {
 			return nil, fmt.Errorf("chronyc authdata: %w", f.err)
 		}
@@ -302,7 +367,7 @@ func parseSources(rows, names, stats, auth [][]string) ([]Source, error) {
 			src.Samples, src.StdDev = st.samples, st.stdDev
 		}
 		if a, ok := authByAddr[src.Address]; ok {
-			src.NTS, src.Cookies = a.nts, a.cookies
+			src.NTS, src.Cookies, src.KeyLength, src.NAKs = a.nts, a.cookies, a.keyLength, a.naks
 		}
 		sources = append(sources, src)
 	}

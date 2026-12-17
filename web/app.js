@@ -153,6 +153,12 @@ function render(s) {
 
   const rows = s.sources.map((src) => {
     const [scls, stext] = src.state === "?" && src.reach === 0 ? ["bad", "unreachable"] : sourceStates[src.state] || ["", src.state];
+    // Why chronyd doesn't use it, when it doesn't.
+    const state = el("td", {}, el("span", { class: `tag ${scls}`, title: src.why || "" }, stext));
+    if (src.why && (src.health !== "ok" || src.state === "?")) {
+      const why = src.why.startsWith(`${stext}: `) ? src.why.slice(stext.length + 2) : src.why;
+      state.append(el("span", { class: `why ${src.health || ""}` }, why));
+    }
     const name = el("td", {}, src.name);
     if (src.nts) name.append(" ", el("span", { class: "tag nts", title: `NTS, ${src.cookies} cookies` }, "NTS"));
     if (src.name !== src.address) name.append(el("span", { class: "addr" }, src.address));
@@ -160,7 +166,7 @@ function render(s) {
     for (let i = 7; i >= 0; i--) reach.append(el("i", { class: (src.reach >> i) & 1 ? "on" : "" }));
     return el("tr", {},
       name,
-      el("td", {}, el("span", { class: `tag ${scls}` }, stext)),
+      state,
       el("td", { class: "num" }, String(src.stratum)),
       el("td", { class: "num" }, period(2 ** src.poll)),
       el("td", {}, reach),
@@ -171,7 +177,10 @@ function render(s) {
   if (!rows.length) rows.push(el("tr", {}, el("td", { class: "empty", colspan: "7" }, "No sources configured.")));
   $("sources").replaceChildren(...rows);
   const reachable = s.sources.filter((x) => x.reach !== 0).length;
-  $("sources-note").textContent = `${reachable} of ${s.sources.length} reachable`;
+  const notes = [`${reachable} of ${s.sources.length} reachable`];
+  if (s.unresolved) notes.push(`${s.unresolved} more with no address yet (DNS)`);
+  if (s.cantSynchronise) notes.push(`chronyd can't synchronise: ${s.cantSynchronise}`);
+  $("sources-note").textContent = notes.join(" · ");
 
   const clients = s.clients
     .slice()

@@ -66,7 +66,7 @@ func TestParseSources(t *testing.T) {
 	}
 	s := sources[0]
 	if s.State != "*" || s.Name != "2.pool.ntp.org" || s.Address != "160.30.139.11" ||
-		s.Reach != 0o377 || s.Samples != 6 || s.StdDev != 0.006390158 || !s.NTS || s.Cookies != 8 {
+		s.Reach != 0o377 || s.Samples != 6 || s.StdDev != 0.006390158 || !s.NTS || s.Cookies != 8 || s.KeyLength != 256 {
 		t.Errorf("parsed %+v", s)
 	}
 	if sources[1].Reach != 1 || sources[1].Samples != 0 || sources[1].Name != "ntp.ubuntu.com" || sources[1].NTS {

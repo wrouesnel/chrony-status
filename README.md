@@ -12,7 +12,13 @@ The page shows:
 - **Tracking:** the reference and stratum, the system clock's offset, the root
   delay and dispersion, the frequency error, and the leap status.
 - **Sources:** each upstream server's state, reachability over its last eight
-  polls, offset, and whether it's authenticated with NTS.
+  polls, offset, and whether it's authenticated with NTS. For a source
+  chrony doesn't use, it says why: unreachable, its NTS key exchange
+  failing (its certificate's CA not trusted, its name not in the
+  certificate, out of date, or the exchange broken off), its NTS cookies
+  refused, unsynchronised itself, a falseticker, following this server
+  (orphan mode's leader among them), or waiting for a required source.
+  While chrony has no source selected, it gives chrony's last reason.
 - **Serving:** requests answered, NTS key exchanges and authenticated
   requests, and the clients chrony has seen.
 
@@ -39,23 +45,57 @@ podman run -d --name time \
   are taken at start, so restart the container when the certificate is
   renewed. Without them, the page is plain HTTP on 80 and NTS is off.
 - **Config:** the image's `/etc/chrony/chrony.conf` uses NTS sources
-  (Cloudflare, Netnod, PTB and time.nl) and the Debian pool beside them.
-  chrony uses the pool only while it agrees with an NTS source it can reach
-  (its default `authselectmode mix`). It serves private networks, and with no
-  NTS source reachable it keeps serving the local clock at stratum 10. Mount
-  your own over it, but keep its `confdir /run/chrony-status` line: that's
-  how the entrypoint turns NTS on.
+  (Cloudflare, Netnod, PTB and time.nl, in `/etc/chrony/sources.d/nts.sources`)
+  and the Debian pool beside them. chrony uses the pool only while it agrees
+  with an NTS source it can reach (its default `authselectmode mix`, which
+  makes every NTS source required while there are plain ones too). It
+  serves private networks, and with no NTS source reachable it keeps
+  serving the local clock at stratum 10. Mount your own over it, but keep
+  its `confdir /run/chrony-status` line: that's how the entrypoint turns NTS
+  on.
+- **`authselectmode`:** under `mix`, a plain source waits for an NTS one. If
+  your NTS sources are less dependable than your plain ones (NTS between
+  your own servers, beside a plain upstream such as a domain controller),
+  set `authselectmode ignore` or `prefer`, or the plain upstream serves
+  nothing while the NTS sources' key exchanges fail. The page says when a
+  source waits like this.
+- **NTS retries:** after an NTS key exchange fails at TLS (a certificate
+  not trusted yet, or not valid yet as the clock was wrong at boot),
+  chronyd waits 17 minutes before trying again, doubling to 6 days. The
+  status page looks every 2 minutes for an NTS source with no keys whose
+  exchange would work now, and gives it a fresh start: it removes it from
+  its `sources.d` file, has chronyd reload, and puts it back. It can do so
+  only for sources in a directory it may write (`-nts-retry-dir`), which
+  the image's `/etc/chrony/sources.d` is.
 - If either chronyd or the status page exits, the container exits, so a
   restart policy brings both back.
 
 The status page alone is `chrony-status`; `chrony-status -help` lists its
 flags. It reads chronyd with `chronyc`, so it needs access to chronyd's
-command socket: run it as root or chrony's user.
+command socket: run it as root or chrony's user. To say why an NTS key
+exchange fails, it reads chronyd's log, given `-journal-unit chrony.service`
+(the journal) or `-chronyd-log FILE` (chronyd's `-l`); without one, it says
+the rest. In the image, chronyd logs to the container's output, so it
+doesn't.
+
+## Probing a server
+
+`chrony-status probe SERVER` queries a time server as a client would: NTP
+on UDP 123, from a port of its own, so chronyd's is untouched. It gives the
+server's stratum, reference, offset and delay, or says that it refused
+(kiss-o'-death) or has no time to give. With `-nts`, it also tries the NTS
+key exchange on TCP 4460, checking the certificate against the system's CAs
+and the server's name as chronyd does. It exits 1 unless a query got usable
+time and the key exchange, if tried, worked.
+
+```sh
+podman exec time chrony-status probe -nts time.cloudflare.com
+```
 
 ## API
 
 - `GET /api/status`: everything the page shows, as JSON, refreshed every five
-  seconds.
+  seconds. Each source has a `health` (`ok`, `warn` or `bad`) and `why`.
 - `GET /api/time`: `{"time": <Unix seconds>, "known": <bool>}`, chrony's
   current time, answered immediately. `known` is false until chronyd first
   answers.

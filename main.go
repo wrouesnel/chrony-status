@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
@@ -26,6 +27,9 @@ import (
 var webFiles embed.FS
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "probe" {
+		os.Exit(probeMain(os.Args[2:], os.Stdout))
+	}
 	httpAddr := flag.String("http", ":80", "address for plain HTTP; with a certificate, it redirects to HTTPS")
 	httpsAddr := flag.String("https", ":443", "address for HTTPS, when given a certificate")
 	certFile := flag.String("cert", os.Getenv("TLS_CERT"), "TLS certificate (PEM, with chain), reloaded when it changes ($TLS_CERT)")
@@ -34,6 +38,10 @@ func main() {
 	interval := flag.Duration("interval", 5*time.Second, "how often to query chronyd")
 	journalUnit := flag.String("journal-unit", "", "chronyd's systemd unit, to read its log from the journal for why sources fail (as chrony.service)")
 	logFile := flag.String("chronyd-log", "", "the file chronyd logs to (chronyd -l), to read for why sources fail")
+	flag.Usage = func() {
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: chrony-status [flags]\n       chrony-status probe [-nts] SERVER (probe -h for its flags)\n")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 
 	chrony := &Chrony{Chronyc: *chronyc, Version: version(), Log: chronydLog{JournalUnit: *journalUnit, File: *logFile}}

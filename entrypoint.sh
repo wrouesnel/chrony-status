@@ -10,6 +10,10 @@
 # picks that up with "confdir /run/chrony-status". The copies are taken at
 # start, so restart the container when the certificate is renewed.
 #
+# The status page may rewrite /etc/chrony/sources.d, chrony.conf's sourcedir:
+# it gives an NTS source there a fresh start once its key exchange would
+# work, rather than wait out chronyd's backoff of up to 6 days.
+#
 # chronyd starts as root to bind port 123, then drops to _chrony. The status
 # page runs as _chrony, which may use chronyd's command socket, with only
 # the capability to bind ports 80 and 443.
@@ -17,7 +21,7 @@ set -eu
 
 conf=/run/chrony-status
 install -d -o root -g _chrony -m 0750 "$conf"
-args=()
+args=(-nts-retry-dir /etc/chrony/sources.d)
 if [ -n "${TLS_CERT:-}" ]; then
     install -o root -g _chrony -m 0440 "$TLS_CERT" "$conf/cert.pem"
     install -o root -g _chrony -m 0440 "$TLS_KEY" "$conf/key.pem"

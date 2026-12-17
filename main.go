@@ -38,6 +38,8 @@ func main() {
 	interval := flag.Duration("interval", 5*time.Second, "how often to query chronyd")
 	journalUnit := flag.String("journal-unit", "", "chronyd's systemd unit, to read its log from the journal for why sources fail (as chrony.service)")
 	logFile := flag.String("chronyd-log", "", "the file chronyd logs to (chronyd -l), to read for why sources fail")
+	retryDir := flag.String("nts-retry-dir", "", "a sourcedir of chronyd's this may rewrite, to give its NTS sources a fresh start once their key exchange would work, past chronyd's wait of up to 6 days")
+	retryInterval := flag.Duration("nts-retry-interval", 2*time.Minute, "how often to look for NTS sources to give a fresh start")
 	flag.Usage = func() {
 		fmt.Fprintf(flag.CommandLine.Output(), "usage: chrony-status [flags]\n       chrony-status probe [-nts] SERVER (probe -h for its flags)\n")
 		flag.PrintDefaults()
@@ -50,6 +52,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go st.run(ctx, *interval)
+	if *retryDir != "" {
+		go (&ntsRetry{chrony: chrony, dir: *retryDir}).run(ctx, st, *retryInterval)
+	}
 
 	handler := secure(routes(st))
 	var servers []*http.Server
